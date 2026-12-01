@@ -51,6 +51,50 @@ try {
   process.exitCode = 1;
 }
 
+// ---- output check (Emberfall Vale): verify what was handed in and say so ----
+// buildDossier only writes dossier.json when the entry passes; this is a second,
+// human-readable check that the files it was built from really landed in /output.
+// It changes nothing about the dossier or the game — it only reads and prints.
+function countTree(dir: string): { files: number; bytes: number } {
+  let files = 0;
+  let bytes = 0;
+  const stack = [dir];
+  while (stack.length > 0) {
+    const current = stack.pop()!;
+    let entries;
+    try {
+      entries = readdirSync(current, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      const path = join(current, entry.name);
+      if (entry.isDirectory()) stack.push(path);
+      else if (entry.isFile()) {
+        files += 1;
+        bytes += lstatSync(path).size;
+      }
+    }
+  }
+  return { files, bytes };
+}
+
+if (process.exitCode !== 1) {
+  const dossierPath = join(out, 'dossier.json');
+  if (!existsSync(dossierPath)) {
+    console.error(`main.ts: dossier.json is missing after buildDossier ran: ${dossierPath}`);
+    process.exitCode = 1;
+  } else {
+    const game = countTree(join(out, 'game'));
+    const shots = countTree(join(out, 'screenshots'));
+    const total = game.bytes + shots.bytes + lstatSync(dossierPath).size;
+    console.log(
+      `Emberfall Vale handed in: dossier ${dossierPath} (${lstatSync(dossierPath).size.toLocaleString('en-US')} bytes), ` +
+        `${game.files} game files, ${shots.files} screenshots, ${total.toLocaleString('en-US')} bytes in all`,
+    );
+  }
+}
+
 // ---- dossier refusals: this block is the same in every make.fun game and app kit's main.ts ----
 
 /**
